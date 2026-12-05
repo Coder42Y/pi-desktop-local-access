@@ -321,12 +321,8 @@ impl Database {
             super::model_discovery_migration::migrate_reported_context_window(&conn, path)?;
         }
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version == 34
-            || (version == 35 && !super::turn_permission_ceiling_migration::is_initialized(&conn)?)
-        {
-            // The previous local release also used schema 35, but did not add
-            // upstream's turn permission ceiling columns.
-            super::turn_permission_ceiling_migration::migrate(&conn, path, version)?;
+        if version == 34 {
+            super::turn_permission_ceiling_migration::migrate(&conn, path)?;
         }
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version == 35 {

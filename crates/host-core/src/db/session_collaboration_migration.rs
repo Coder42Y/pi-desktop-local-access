@@ -29,6 +29,11 @@ pub(super) fn initialize_batches(conn: &Connection) -> Result<()> {
 pub(super) fn migrate_batches(conn: &Connection, path: &Path) -> Result<()> {
     create_migration_backup(conn, path, 35)?;
     let tx = conn.unchecked_transaction()?;
+    // Local.1 also used v35 without the upstream turn/queue columns. Repair
+    // that layout inside this migration so the original v35 backup survives.
+    if !super::turn_permission_ceiling_migration::is_initialized(&tx)? {
+        super::turn_permission_ceiling_migration::backfill(&tx)?;
+    }
     initialize_batches(&tx)?;
     // Preserve historical deliveries and queue identities. Never regroup work on upgrade.
     tx.execute_batch(

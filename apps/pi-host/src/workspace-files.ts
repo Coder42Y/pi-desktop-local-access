@@ -14,21 +14,28 @@ export function createWorkspaceFiles(): NonNullable<RacpHostOperations["workspac
     const ref = input.ref ?? "";
     // The filesystem root is only a read root for an explicit absolute preview.
     // Relative paths, listing, search, instructions and tools stay in the project.
-    const previewRoots = isAbsolute(ref) ? [parse(ref).root] : [];
+    if (/[\u0000-\u001f]/.test(ref)) throw new RacpError("INVALID_ARGUMENT", "invalid workspace reference");
     try {
       switch (input.operation) {
         case "list": return { entries: await listDir(root, ref) };
-        case "read": {
-          if (isAbsolute(ref)) await realpath(ref);
-          return await readOpenableFile(ref, root, previewRoots, input.mimeType);
+        case "read":
+        case "image": {
+          const target = isAbsolute(ref) ? await realpath(ref) : ref;
+          const previewRoots = isAbsolute(target) ? [parse(target).root] : [];
+          return input.operation === "read"
+            ? await readOpenableFile(target, root, previewRoots, input.mimeType)
+            : await readOpenableImage(target, root, previewRoots, input.mimeType);
         }
-        case "image": return await readOpenableImage(ref, root, previewRoots, input.mimeType);
         case "index": return await getWorkspaceFileIndex(root);
         case "diff": return await collectWorkspaceDiff(root);
         case "instructions": return (await loadProjectInstructions(root)) ?? { entries: [] };
         case "resolve": {
           const roots = { project: [{ path: root, name: basename(root), primary: true }] };
-          if (await isChatRefOutsideRoots(ref, roots)) return await resolveExternalChatRef(ref);
+          if (await isChatRefOutsideRoots(ref, roots)) {
+            return isAbsolute(ref)
+              ? await resolveExternalChatRef(ref)
+              : { match: null, reason: "outside-allowed-roots" };
+          }
           return { match: await resolveChatFileRef(ref, roots) };
         }
       }

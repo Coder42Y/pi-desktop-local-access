@@ -20,6 +20,7 @@ describe("sessionless SSH file views", () => {
     expect(resolved).toMatchObject({ match: { relativePath: "src/main.ts", root: "workspace", absolutePath: join(await realpath(path), "src", "main.ts") } });
     expect(await files.read({ path, operation: "read", ref: "src/main.ts" })).toEqual({ kind: "text", content: "remote source", size: 13 });
   });
+
   it("previews an explicit absolute file and still contains relative escapes", async () => {
     const path = await fixture(); const outside = await fixture(); const files = createWorkspaceFiles();
     const external = join(outside, "src", "main.ts");
@@ -27,8 +28,9 @@ describe("sessionless SSH file views", () => {
     expect(await files.read({ path, operation: "read", ref: external })).toEqual({ kind: "text", content: "remote source", size: 13 });
     expect(await files.read({ path, operation: "resolve", ref: external })).toMatchObject({ match: { absolutePath: await realpath(external), matchedBy: "exact-absolute" } });
     await expect(files.read({ path, operation: "read", ref: "escaped.ts" })).rejects.toMatchObject({ code: "REMOTE_PATH_FORBIDDEN" });
+    expect(await files.read({ path, operation: "resolve", ref: "escaped.ts" })).toMatchObject({ match: null });
+    await expect(files.read({ path, operation: "image", ref: "bad\u0000.png" })).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
     expect(await files.read({ path, operation: "index" })).not.toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ path: external })]) });
-  });
   });
   it("supports canonical root aliases and refuses nonexistent/nonabsolute roots", async () => {
     const path = await fixture(); const link = `${path}-link`; dirs.push(link); await symlink(path, link);
@@ -58,3 +60,4 @@ describe("sessionless SSH file views", () => {
     await writeFile(join(path, "AGENTS.md"), "contained");
     expect(await createWorkspaceFiles().read({ path, operation: "instructions" })).toEqual({ entries: [{ source: "AGENTS.md", content: "contained" }] });
   });
+});

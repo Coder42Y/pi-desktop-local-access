@@ -731,8 +731,9 @@ export function useComposerDraft({
       }
       return;
     }
-    if (valueRef.current.trim()) return;
-    if (readComposerQuotes(key).length) return;
+    const owner = draftOwnerSessionId(key);
+    if (valueRef.current.trim() || readComposerQuotes(key).length ||
+        fileReferencesRef.current.some(reference => reference.sessionId === owner)) return;
     markComposerDraftEdited(key);
     const sessionId = currentActiveSessionId ?? "";
     const restoredReferences = snapshot.fileReferences.map((fileReference) =>

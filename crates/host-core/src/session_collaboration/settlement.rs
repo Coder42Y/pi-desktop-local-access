@@ -114,7 +114,8 @@ pub(super) fn callback(db: &Database, message: &Message) -> Result<Option<Messag
         updated_at: at,
         remaining_hops: message.remaining_hops.saturating_sub(1),
         permission_ceiling: message.permission_ceiling.clone(),
-        external_write_ceiling: message.external_write_ceiling.clone(),
+        // A completion report carries data, not the worker's host authority.
+        external_write_ceiling: None,
     };
     // Callback uniqueness belongs to the originating delivery, not to a
     // plugin-supplied key in a worker's outbound namespace.

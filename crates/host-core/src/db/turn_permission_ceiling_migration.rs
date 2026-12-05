@@ -34,10 +34,8 @@ pub(super) fn initialize(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn migrate(conn: &Connection, path: &Path, source_version: i64) -> Result<()> {
-    let backup = create_migration_backup(conn, path, source_version)?;
-    let tx = conn.unchecked_transaction()?;
-    initialize(&tx)?;
+pub(super) fn backfill(tx: &Transaction<'_>) -> Result<()> {
+    initialize(tx)?;
     // An entry queued before this version recorded the mode it was admitted
     // under but not whether a ceiling bound it. Treat that mode as its
     // ceiling so a restored remote entry cannot start broader than admitted.
@@ -47,10 +45,17 @@ pub(super) fn migrate(conn: &Connection, path: &Path, source_version: i64) -> Re
            ELSE 'ask' END
          WHERE permission_ceiling IS NULL;",
     )?;
+    Ok(())
+}
+
+pub(super) fn migrate(conn: &Connection, path: &Path) -> Result<()> {
+    let backup = create_migration_backup(conn, path, 34)?;
+    let tx = conn.unchecked_transaction()?;
+    backfill(&tx)?;
     tx.pragma_update(None, "user_version", 35i64)?;
     tx.commit().with_context(|| {
         format!(
-            "commit turn permission ceiling migration from schema v{source_version}; backup {} remains",
+            "commit schema v34 to v35 turn permission ceiling migration; backup {} remains",
             backup.display()
         )
     })?;
@@ -145,6 +150,11 @@ mod tests {
         let upgraded = Database::open(&path).unwrap();
         assert_eq!(version(upgraded.conn()), SCHEMA_VERSION);
         assert!(super::is_initialized(upgraded.conn()).unwrap());
+        let backup = Connection::open(migration_backup_path(&path, 35)).unwrap();
+        assert!(
+            !super::is_initialized(&backup).unwrap(),
+            "backup must remain the original local v35 schema"
+        );
         upgraded.conn().prepare(
             "SELECT external_write_ceiling, (SELECT batch_id FROM completion_batch_members LIMIT 1)
              FROM session_collaboration_messages",

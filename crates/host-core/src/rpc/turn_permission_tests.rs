@@ -207,6 +207,40 @@ async fn a_phone_turn_asks_desktop_in_an_auto_session_and_leaves_the_session_unc
 }
 
 #[tokio::test]
+async fn a_phone_turn_cannot_reuse_a_desktop_filesystem_grant() {
+    let fixture = Fixture::new().await;
+    fixture.state.lock().await.session_grants.insert(
+        fixture.session_id.clone(),
+        vec![
+            crate::permissions::external_access::ExternalAccess::filesystem_write(None).grant_key(),
+        ],
+    );
+    let desktop = fixture.begin(None).await;
+    let assess = |turn: String, tool: &str, args: Value| {
+        fixture.rpc(
+            "permissions.evaluate",
+            json!({
+                "sessionId": fixture.session_id, "turnId": turn, "toolName": tool, "args": args,
+            }),
+        )
+    };
+    assert_eq!(
+        assess(desktop.clone(), "Bash", json!({})).await.unwrap()["decision"],
+        "allow-session"
+    );
+    fixture.end(&desktop).await;
+    let phone = fixture.begin(Some("ask")).await;
+    assert!(assess(phone.clone(), "Bash", json!({})).await.unwrap()["decision"].is_null());
+    let outside = fixture.root.parent().unwrap().join("outside.txt");
+    assert_eq!(
+        assess(phone, "Read", json!({ "path": outside }))
+            .await
+            .unwrap()["decision"],
+        "deny"
+    );
+}
+
+#[tokio::test]
 async fn an_unusable_ceiling_starts_no_turn() {
     let fixture = Fixture::new().await;
     let error = fixture

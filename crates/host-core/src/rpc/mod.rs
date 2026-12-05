@@ -1530,7 +1530,7 @@ fn path_is_external(workspace_path: Option<&str>, roots: &ContainedRoots, path: 
         return !root.allows_implicit_access();
     }
     let Some(workspace_path) = workspace_path else {
-        return false;
+        return Path::new(path).is_absolute();
     };
     matches!(
         workspace::resolve_tool_path(Path::new(workspace_path), roots, path),
@@ -4513,6 +4513,19 @@ async fn handle_request(
                     // The verified write-scope runner cannot write outside its bound
                     // worktree, even with consent. Do not offer a wider grant for it.
                     let external_path_grant = external_path_permission && p.write_scope.is_none();
+                    let reads = matches!(p.tool_name.as_str(), "Read" | "Glob" | "Grep");
+                    let filesystem_scope = p.tool_name == "Bash" || (external_path_grant && !reads);
+                    let external_host = remote_workspace.as_ref().map(|remote| remote.host_key.as_str());
+                    let capped = turn_permissions::for_call(st.db.conn(), &p.session_id, p.turn_id.as_deref())
+                        .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
+                        .is_some();
+                    let allowed = !filesystem_scope || crate::session_collaboration::permissions::external_allowed(
+                        &st.db, &p.session_id, p.turn_id.as_deref(), external_host,
+                    ).map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
+                    if !allowed || (capped && reads && external_path_permission) {
+                        return Err(rpc_err(1003, "The turn does not permit this external filesystem operation", "TOOL_DENIED"));
+                    }
+                    let no_grants = std::collections::HashMap::new();
                     let mut auto = st
                         .permissions
                         .evaluate_auto_with_permission_mode_and_risk_and_path(
@@ -4521,7 +4534,7 @@ async fn handle_request(
                                 tool_name: &p.tool_name,
                                 mode: authorization.permission_mode(),
                                 permission_mode: &effective_pm,
-                                session_grants: &st.session_grants,
+                                session_grants: if capped && filesystem_scope { &no_grants } else { &st.session_grants },
                                 declared_risk: p.declared_risk.as_deref(),
                                 requires_external_path_permission: external_path_grant,
                                 external_host_key: remote_workspace
@@ -4547,7 +4560,6 @@ async fn handle_request(
                     {
                         auto = Some(PermissionDecision::AllowOnce);
                     }
-                    let filesystem_scope = p.tool_name == "Bash" || external_path_grant;
                     if let Some(decision) = auto {
                         (
                             Some(decision),
@@ -4735,11 +4747,15 @@ async fn handle_request(
                     let allowed = crate::session_collaboration::permissions::external_allowed(
                         &st.db,
                         &p.session_id,
+                        p.turn_id.as_deref(),
                         external_host,
                     )
                     .map_err(|error| rpc_err(1000, error.to_string(), "INTERNAL"))?;
-                    matches!(p.tool_name.as_str(), "Read" | "Glob" | "Grep")
-                        || (allowed
+                    let reads = matches!(p.tool_name.as_str(), "Read" | "Glob" | "Grep");
+                    if !allowed && (p.tool_name == "Bash" || (external_path_permission && !reads && p.write_scope.is_none())) {
+                        return Err(rpc_err(1003, "The collaboration turn does not permit external filesystem writes", "TOOL_DENIED"));
+                    }
+                    reads || (allowed
                             && (external_path_permission
                                 || crate::permissions::external_access::has_grant(
                                     &st.session_grants,
@@ -5306,19 +5322,44 @@ async fn handle_request(
                     &args,
                 )
             };
-            let decision = st
-                .permissions
-                .evaluate_auto_with_permission_mode_and_risk_and_path(PermissionEvaluationParams {
+            let turn = params.get("turnId").and_then(Value::as_str);
+            let capped = turn_permissions::for_call(st.db.conn(), session_id, turn)
+                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
+                .is_some();
+            let reads = matches!(tool_name, "Read" | "Glob" | "Grep");
+            let filesystem_scope = tool_name == "Bash" || (external_path_permission && !reads);
+            let external_host = remote.as_ref().map(|item| item.host_key.as_str());
+            let allowed = !filesystem_scope
+                || crate::session_collaboration::permissions::external_allowed(
+                    &st.db,
                     session_id,
-                    tool_name,
-                    mode: authorization.permission_mode(),
-                    permission_mode: &effective_pm,
-                    session_grants: &st.session_grants,
-                    declared_risk,
-                    requires_external_path_permission: external_path_permission,
-                    external_host_key: remote.as_ref().map(|item| item.host_key.as_str()),
-                    plan_safe_actions: plan_safe_actions.as_deref(),
-                });
+                    turn,
+                    external_host,
+                )
+                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
+            let no_grants = std::collections::HashMap::new();
+            let decision = if !allowed || (capped && reads && external_path_permission) {
+                Some(PermissionDecision::Deny)
+            } else {
+                st.permissions
+                    .evaluate_auto_with_permission_mode_and_risk_and_path(
+                        PermissionEvaluationParams {
+                            session_id,
+                            tool_name,
+                            mode: authorization.permission_mode(),
+                            permission_mode: &effective_pm,
+                            session_grants: if capped && filesystem_scope {
+                                &no_grants
+                            } else {
+                                &st.session_grants
+                            },
+                            declared_risk,
+                            requires_external_path_permission: external_path_permission,
+                            external_host_key: external_host,
+                            plan_safe_actions: plan_safe_actions.as_deref(),
+                        },
+                    )
+            };
             Ok(json!({
                 "decision": decision,
                 "risk": PermissionManager::tool_risk_with_declared(tool_name, declared_risk),

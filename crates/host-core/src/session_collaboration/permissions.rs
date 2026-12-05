@@ -40,24 +40,35 @@ pub(super) fn check_target(db: &Database, session_id: &str, ceiling: &str) -> Re
     Ok(())
 }
 
-/// The durable running turn, never caller turn metadata, owns this authority.
-pub fn active_delivery(db: &Database, session: &str) -> Result<Option<super::Message>> {
+/// Bind to a durable turn of this session, including an ended turn whose
+/// delegates are still executing. Fall back to the running turn if absent.
+pub fn active_delivery(
+    db: &Database,
+    session: &str,
+    turn: Option<&str>,
+) -> Result<Option<super::Message>> {
     use rusqlite::OptionalExtension;
     Ok(db
         .conn()
         .prepare_cached(&format!(
-            "{} WHERE target_session_id=?1 AND turn_id IN
-         (SELECT id FROM turns WHERE session_id=?1 AND status='running')
+            "{} WHERE target_session_id=?1 AND turn_id=COALESCE(
+         (SELECT id FROM turns WHERE session_id=?1 AND id=?2),
+         (SELECT id FROM turns WHERE session_id=?1 AND status='running'))
          ORDER BY created_at DESC,rowid DESC LIMIT 1",
             super::repository::SELECT
         ))?
-        .query_row([session], super::repository::row)
+        .query_row(rusqlite::params![session, turn], super::repository::row)
         .optional()?)
 }
 
-pub fn external_allowed(db: &Database, session: &str, host: Option<&str>) -> Result<bool> {
+pub fn external_allowed(
+    db: &Database,
+    session: &str,
+    turn: Option<&str>,
+    host: Option<&str>,
+) -> Result<bool> {
     use crate::permissions::external_access::ExternalAccess;
-    Ok(active_delivery(db, session)?.is_none_or(|message| {
+    Ok(active_delivery(db, session, turn)?.is_none_or(|message| {
         message.external_write_ceiling == Some(ExternalAccess::filesystem_write(host))
     }))
 }
@@ -78,8 +89,8 @@ pub(super) fn capture_external_scope(
         .transpose()?
         .flatten();
     let host = remote.as_ref().map(|remote| remote.host_key.as_str());
-    Ok(
-        (has_grant(grants, source, host) && external_allowed(db, source, host)?)
-            .then(|| ExternalAccess::filesystem_write(host)),
-    )
+    Ok((has_grant(grants, source, host)
+        && crate::turn_permissions::for_call(db.conn(), source, None)?.is_none()
+        && external_allowed(db, source, None, host)?)
+    .then(|| ExternalAccess::filesystem_write(host)))
 }
