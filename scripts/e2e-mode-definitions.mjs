@@ -65,11 +65,14 @@ await withScenario("mode-workflow", async ({ host, workspace }) => {
     args: { command: "echo wrong" }, modeGate: { runId, gateIndex: gate.gateIndex },
     expectedCommandShellId: shell.id, expectedCommandShellDialect: shell.dialect,
   }), (error) => error.errorCode === "MODE_GATE_MISMATCH");
-  const executed = await host.call("tools.execute", {
-    sessionId, turnId: secondTurn, toolCallId, toolName: "Bash", mode: "agent",
-    args: { command: gate.command }, modeGate: { runId, gateIndex: gate.gateIndex },
-    expectedCommandShellId: shell.id, expectedCommandShellDialect: shell.dialect,
-  });
+  const [executed] = await Promise.all([
+    host.call("tools.execute", {
+      sessionId, turnId: secondTurn, toolCallId, toolName: "Bash", mode: "agent",
+      args: { command: gate.command }, modeGate: { runId, gateIndex: gate.gateIndex },
+      expectedCommandShellId: shell.id, expectedCommandShellDialect: shell.dialect,
+    }),
+    host.approveToolCall({ sessionId, turnId: secondTurn, toolCallId, toolName: "Bash" }),
+  ]);
   assert.equal(executed.ok, true);
   const finished = await host.call("modes.gateResult", { sessionId, runId, turnId: secondTurn, gateIndex: gate.gateIndex, toolCallId });
   assert.equal(finished.status, "finished");
