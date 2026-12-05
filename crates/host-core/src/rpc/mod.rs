@@ -4510,6 +4510,9 @@ async fn handle_request(
                             "PATH_OUTSIDE_WORKSPACE",
                         ));
                     }
+                    // The verified write-scope runner cannot write outside its bound
+                    // worktree, even with consent. Do not offer a wider grant for it.
+                    let external_path_grant = external_path_permission && p.write_scope.is_none();
                     let mut auto = st
                         .permissions
                         .evaluate_auto_with_permission_mode_and_risk_and_path(
@@ -4520,7 +4523,7 @@ async fn handle_request(
                                 permission_mode: &effective_pm,
                                 session_grants: &st.session_grants,
                                 declared_risk: p.declared_risk.as_deref(),
-                                requires_external_path_permission: external_path_permission,
+                                requires_external_path_permission: external_path_grant,
                                 external_host_key: remote_workspace
                                     .as_ref()
                                     .map(|remote| remote.host_key.as_str()),
@@ -4544,7 +4547,7 @@ async fn handle_request(
                     {
                         auto = Some(PermissionDecision::AllowOnce);
                     }
-                    let filesystem_scope = p.tool_name == "Bash" || external_path_permission;
+                    let filesystem_scope = p.tool_name == "Bash" || external_path_grant;
                     if let Some(decision) = auto {
                         (
                             Some(decision),
