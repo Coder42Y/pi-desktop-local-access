@@ -3,12 +3,11 @@
 //! A turn admitted for a principal under the remote ceiling (a paired LAN
 //! browser or a Gateway-routed client) records that ceiling on its durable
 //! turn row when it begins. Tool authorization resolves the session mode as
-//! before and then applies the stricter of that mode and the ceiling of the
-//! turn the call belongs to. A ceiling never widens a mode, never rewrites the
-//! session setting and does not apply to any other turn.
+//! before and then applies the strictest ceiling from the active turn and
+//! the tool call's originating turn. Neither rewrites the session setting.
 
 use anyhow::{anyhow, Result};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde_json::Value;
 
 use crate::db::Database;
