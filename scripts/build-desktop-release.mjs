@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import process from "node:process";
 
-const forwardedArgs = process.argv.slice(2);
+const installerOnly = process.argv.includes("--installer-only");
+const forwardedArgs = process.argv.slice(2).filter(arg => arg !== "--installer-only");
 
 const hostTarget =
   process.platform === "win32"
@@ -55,22 +56,24 @@ if (target === "win") {
     ...forwardedArgs,
     "-c.extraMetadata.piDistribution=installed",
   ]);
-  await runBuilder([
-    "--win",
-    "zip",
-    "--publish",
-    "never",
-    ...forwardedArgs,
-    "-c.extraMetadata.piDistribution=zip",
-  ]);
-  await runBuilder([
-    "--win",
-    "portable",
-    "--publish",
-    "never",
-    ...forwardedArgs,
-    "-c.extraMetadata.piDistribution=portable",
-  ]);
+  if (!installerOnly) {
+    await runBuilder([
+      "--win",
+      "zip",
+      "--publish",
+      "never",
+      ...forwardedArgs,
+      "-c.extraMetadata.piDistribution=zip",
+    ]);
+    await runBuilder([
+      "--win",
+      "portable",
+      "--publish",
+      "never",
+      ...forwardedArgs,
+      "-c.extraMetadata.piDistribution=portable",
+    ]);
+  }
 } else {
   await runBuilder([
     `--${target}`,

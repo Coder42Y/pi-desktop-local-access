@@ -45,6 +45,8 @@ concurrency:
 
 jobs:
   verify:
+    # The downstream fork uses fork-release.yml and the local update channel.
+    if: github.repository == 'vastsa/PI-Desktop'
     # Same gate as ci.yml. A tag push does not trigger ci.yml, so without this
     # job a broken tree could be built and published untested.
     name: Verify (build / typecheck / lint / test)
