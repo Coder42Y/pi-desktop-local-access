@@ -670,7 +670,10 @@ mod tests {
     fn stale_tool_grant_cannot_authorize_external_writes_or_bash() {
         let pm = PermissionManager::default();
         let mut grants = HashMap::new();
-        grants.insert("s".to_string(), vec!["Write".to_string(), "Bash".to_string()]);
+        grants.insert(
+            "s".to_string(),
+            vec!["Write".to_string(), "Bash".to_string()],
+        );
         for (tool, external) in [("Write", true), ("Bash", false)] {
             let decision = pm.evaluate_auto_with_permission_mode_and_risk_and_path(
                 PermissionEvaluationParams {
@@ -691,8 +694,8 @@ mod tests {
             "s".to_string(),
             vec![external_access::ExternalAccess::filesystem_write(None).grant_key()],
         );
-        let allowed = pm.evaluate_auto_with_permission_mode_and_risk_and_path(
-            PermissionEvaluationParams {
+        let allowed =
+            pm.evaluate_auto_with_permission_mode_and_risk_and_path(PermissionEvaluationParams {
                 session_id: "s",
                 tool_name: "Bash",
                 mode: "agent",
@@ -702,11 +705,10 @@ mod tests {
                 requires_external_path_permission: false,
                 external_host_key: None,
                 plan_safe_actions: None,
-            },
-        );
+            });
         assert_eq!(allowed, Some(PermissionDecision::AllowSession));
-        let other_host = pm.evaluate_auto_with_permission_mode_and_risk_and_path(
-            PermissionEvaluationParams {
+        let other_host =
+            pm.evaluate_auto_with_permission_mode_and_risk_and_path(PermissionEvaluationParams {
                 session_id: "s",
                 tool_name: "Write",
                 mode: "agent",
@@ -716,8 +718,7 @@ mod tests {
                 requires_external_path_permission: true,
                 external_host_key: Some("ssh-other"),
                 plan_safe_actions: None,
-            },
-        );
+            });
         assert_eq!(other_host, None);
     }
 

@@ -95,7 +95,10 @@ impl Harness {
     ) -> Result<Value, Value> {
         {
             let mut state = self.state.lock().await;
-            let grants = state.session_grants.entry(self.session_id.clone()).or_default();
+            let grants = state
+                .session_grants
+                .entry(self.session_id.clone())
+                .or_default();
             let key = crate::permissions::external_access::ExternalAccess::filesystem_write(None)
                 .grant_key();
             if !grants.contains(&key) {

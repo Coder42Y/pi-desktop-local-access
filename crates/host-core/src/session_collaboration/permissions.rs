@@ -40,7 +40,6 @@ pub(super) fn check_target(db: &Database, session_id: &str, ceiling: &str) -> Re
     Ok(())
 }
 
-
 /// The durable running turn, never caller turn metadata, owns this authority.
 pub fn active_delivery(db: &Database, session: &str) -> Result<Option<super::Message>> {
     use rusqlite::OptionalExtension;

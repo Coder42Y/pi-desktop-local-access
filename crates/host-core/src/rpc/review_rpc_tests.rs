@@ -632,9 +632,12 @@ async fn review_rpc_records_workspace_scratch_and_approved_external_write_edit()
     .await;
     {
         let mut st = f.state.lock().await;
-        let key = crate::permissions::external_access::ExternalAccess::filesystem_write(None)
-            .grant_key();
-        st.session_grants.entry(f.session.clone()).or_default().push(key);
+        let key =
+            crate::permissions::external_access::ExternalAccess::filesystem_write(None).grant_key();
+        st.session_grants
+            .entry(f.session.clone())
+            .or_default()
+            .push(key);
     }
     f.user("outside-round", None).await;
     let outside = tempdir().unwrap();

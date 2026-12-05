@@ -288,7 +288,9 @@ impl AppState {
             decision,
             crate::permissions::PermissionDecision::AllowSession
         ) {
-            if let Some(request) = pending.iter().find(|item| item.request.request_id == request_id)
+            if let Some(request) = pending
+                .iter()
+                .find(|item| item.request.request_id == request_id)
             {
                 if let Some(scope) = &request.request.external_access {
                     let grants = self

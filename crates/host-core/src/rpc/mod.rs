@@ -2079,7 +2079,7 @@ async fn handle_request(
                 &params,
                 &st.session_grants,
             )
-                .map_err(session_collaboration_rpc_err)
+            .map_err(session_collaboration_rpc_err)
         }
         "app.handshake" => {
             let client_version = params
@@ -8261,9 +8261,12 @@ mod tests {
     }
 
     fn grant_local_filesystem_writes(state: &mut AppState, session_id: &str) {
-        let key = crate::permissions::external_access::ExternalAccess::filesystem_write(None)
-            .grant_key();
-        let grants = state.session_grants.entry(session_id.to_string()).or_default();
+        let key =
+            crate::permissions::external_access::ExternalAccess::filesystem_write(None).grant_key();
+        let grants = state
+            .session_grants
+            .entry(session_id.to_string())
+            .or_default();
         if !grants.contains(&key) {
             grants.push(key);
         }
