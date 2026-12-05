@@ -157,6 +157,18 @@ async fn review_rpc_latest_turn_late_delegate_dedup_roots_and_restart() {
         first.deletions + late.deletions + old.deletions
     );
     assert!(older.get("nextBefore").is_none());
+    let files = f.call("review.sessionFiles", json!({})).await;
+    assert_eq!(
+        files["total"], 2,
+        "equal paths in different worktrees are separate"
+    );
+    assert_eq!(
+        files["files"][0]["snapshotIds"],
+        json!([second.snapshot_id])
+    );
+    assert_eq!(files["files"][0]["additions"], second.additions);
+    assert_eq!(files["files"][1]["snapshotIds"], json!([late.snapshot_id]));
+    assert!(!files.to_string().contains("hunks"));
     let changes = f
         .call("review.changes", json!({"snapshotId":late.snapshot_id}))
         .await;
@@ -620,9 +632,12 @@ async fn review_rpc_records_workspace_scratch_and_approved_external_write_edit()
     .await;
     {
         let mut st = f.state.lock().await;
-        let key = crate::permissions::external_access::ExternalAccess::filesystem_write(None)
-            .grant_key();
-        st.session_grants.entry(f.session.clone()).or_default().push(key);
+        let key =
+            crate::permissions::external_access::ExternalAccess::filesystem_write(None).grant_key();
+        st.session_grants
+            .entry(f.session.clone())
+            .or_default()
+            .push(key);
     }
     f.user("outside-round", None).await;
     let outside = tempdir().unwrap();

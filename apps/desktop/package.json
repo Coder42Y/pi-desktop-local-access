@@ -1,6 +1,6 @@
 {
   "name": "@pi-desktop/desktop",
-  "version": "0.24.0-beta.1",
+  "version": "0.24.0-local.2",
   "desktopName": "pi-desktop.desktop",
   "private": true,
   "description": "PI-Desktop Electron application",
@@ -62,6 +62,7 @@
     "lucide-react": "^1.31.0",
     "mermaid": "^11.16.1",
     "pinyin-pro": "3.29.1",
+    "qrcode-generator": "2.0.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-i18next": "^15.6.0",
@@ -97,6 +98,7 @@
       }
     ],
     "extraMetadata": {
+      "version": "0.24.0-local.2",
       "piDistribution": "installed"
     },
     "files": [
@@ -220,18 +222,6 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ],
       "icon": "build/icon.ico",
@@ -278,12 +268,6 @@
       "target": [
         {
           "target": "AppImage"
-        },
-        {
-          "target": "deb"
-        },
-        {
-          "target": "rpm"
         }
       ],
       "category": "Development",

@@ -5,10 +5,11 @@ Original notices and the LGPL-3.0 license are preserved; see [LICENSE](LICENSE).
 
 ## Integration
 
-`integrate/upstream-main` starts from upstream `main` at
-`7254a0452` (2026-11-23, package version `0.24.0-beta.1` plus later commits).
-The previous fork history does not share commits with upstream, so this is a
-new line rather than a merge of the old snapshot.
+`0.24.0-local.2` integrates upstream stable `v0.24.0` (`516814bf5`) and the
+fixes in the published `v0.24.0-local.1` tag. This brings in LAN WebUI, File
+Manager drag-to-reference, session context, and worker completion batching.
+The host migration reconciles the upstream and fork schema 35 layouts before
+adding both features under schema 37.
 
 Reapplied on top of that upstream tree:
 - Quote a selected model reply into the composer. The quote stays separate from
@@ -38,7 +39,9 @@ has been rewritten:
   send, status, result and completion. The old fork `workspace.rs` is not
   replayed.
 
-The next local release tag must match `vX.Y.Z-local.N`. The local update
-provider rejects any other version or tag. Source on this branch still reports
-upstream `0.24.0-beta.1` until that release is cut. `main` remains the
-`0.21.0-local.4` snapshot.
+Local tags must match `vX.Y.Z-local.N`. The updater rejects any other version
+or tag. The primary downloads are Windows x64 NSIS, Apple Silicon macOS DMG,
+Linux arm64 AppImage and a source tarball. Keep the platform feeds, update
+payloads, and matching Linux arm64/x64 pi-host bundles and checksums. The
+fork workflow builds Windows/macOS and Linux x64 pi-host; the Linux arm64
+AppImage, pi-host and source archive are assembled on the release server.

@@ -3,7 +3,7 @@ import {
   serializeComposerFileReferences,
   serializeInlineComposerFileReferences,
 } from "@pi-desktop/shared";
-import type { AppState } from "../../../../stores/app-store";
+import { useAppStore, type AppState } from "../../../../stores/app-store";
 import { api } from "../../../../lib/api";
 import { runExtensionCommand, runPaletteCommand } from "../../../../lib/commands";
 import { resolveComposerCommand } from "../../../../hooks/use-composer-autocomplete";
@@ -45,6 +45,7 @@ type UseComposerSubmitOptions = {
     | "draftRevision"
     | "clearDraftForKey"
     | "restoreDraftForKey"
+    | "quotes"
   >;
 };
 
@@ -87,8 +88,8 @@ export function useComposerSubmit({
     // so the steer shortcut would otherwise find no draft and do nothing. With
     // the composer empty it sends the first waiting row now instead, which is
     // the same promotion its own Send now button performs.
-    const quotes = draft.quotes;
-    if (!serializedContent && !quotes?.length) {
+    const submittedDraft = draft.draftSnapshot(rawText);
+    if (!serializedContent && !submittedDraft.quotes?.length) {
       const waiting = steering && !sendBlocked ? nextSendableQueuedPrompt(queuedPrompts) : undefined;
       if (waiting) await sendQueuedNow(waiting.id);
       return;
@@ -100,7 +101,6 @@ export function useComposerSubmit({
     invalidateComposerTransforms();
     const submittedDraftKey = draftKey;
     const submittedDraftRevision = draft.draftRevision(submittedDraftKey);
-    const submittedDraft = draft.draftSnapshot(rawText);
     const quotedContent = quotePrompt(inlineContent, submittedDraft.quotes);
     // Recall keeps what the user typed, in the conversation that submitted it.
     // For a mode command that is the whole `/agent …` text rather than its body,
@@ -179,9 +179,16 @@ export function useComposerSubmit({
         }
         if (!commandBody) {
           try {
+            const isCompaction = command.kind === "builtin" && command.id === "builtin.agent.compact";
+            if (isCompaction) {
+              const active = useAppStore.getState();
+              if (!activeSessionId || active.activeSessionId !== activeSessionId || active.isRunning) return;
+              // The compaction RPC settles after the checkpoint has finished.
+              draft.clearDraftForKey(submittedDraftKey, submittedDraftRevision, submittedDraft);
+            }
             if (command.kind === "builtin") await runPaletteCommand(command.id);
             else await api.executeCommand(command.id);
-            draft.clearDraftForKey(submittedDraftKey, submittedDraftRevision, submittedDraft);
+            if (!isCompaction) draft.clearDraftForKey(submittedDraftKey, submittedDraftRevision, submittedDraft);
             remember();
           } catch (error) {
             showToast(error instanceof Error ? error.message : String(error), {

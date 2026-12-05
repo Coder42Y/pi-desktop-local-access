@@ -82,10 +82,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, platform: linux, arch: x64, dist: 'dist:linux', feed: local-linux.yml }
-          - { os: ubuntu-22.04-arm, platform: linux, arch: arm64, dist: 'dist:linux', feed: local-linux-arm64.yml }
           - { os: macos-15, platform: mac, arch: arm64, dist: 'dist:mac', feed: local-mac.yml }
-          - { os: macos-15-intel, platform: mac, arch: x64, dist: 'dist:mac', feed: local-mac.yml }
           - { os: windows-latest, platform: win, arch: x64, dist: 'dist:win', feed: local.yml }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -126,7 +123,7 @@ jobs:
           trap - EXIT
 
       - name: Package unsigned installers without publishing
-        run: pnpm --filter @pi-desktop/desktop run ${{ matrix.dist }} -- --${{ matrix.arch }}
+        run: pnpm --filter @pi-desktop/desktop run ${{ matrix.dist }} --${{ matrix.arch }} ${{ matrix.platform == 'win' && '--installer-only' || '' }}
       - name: Verify Linux glibc floor
         if: matrix.platform == 'linux'
         run: node scripts/check-linux-host-glibc.mjs target/release/pi-desktop-host-core
@@ -148,8 +145,11 @@ jobs:
           const pkg = JSON.parse(await readFile('apps/desktop/package.json', 'utf8'));
           const entries = await readdir(root);
           if (entries.some(name => /^latest.*\.yml$/.test(name))) throw new Error('Unexpected latest updater feed');
-          const names = entries.filter(name => /\.(dmg|zip|exe|AppImage|deb|rpm|blockmap)$/.test(name) || /^local.*\.yml$/.test(name)).sort();
-          const required = { mac: ['.dmg', '-mac.zip'], win: [`PI-Desktop-Setup-${pkg.version}.exe`, `PI-Desktop-Portable-${pkg.version}.exe`, `PI-Desktop-Portable-${pkg.version}.zip`], linux: ['.AppImage', '.deb', '.rpm'] }[process.env.PACKAGE_PLATFORM];
+          const names = entries.filter(name => /\.(dmg|zip|exe|blockmap)$/.test(name) || /^local.*\.yml$/.test(name)).sort();
+          const required = {
+            mac: ['.dmg', '-mac.zip'],
+            win: [`PI-Desktop-Setup-${pkg.version}.exe`, `PI-Desktop-Setup-${pkg.version}.exe.blockmap`],
+          }[process.env.PACKAGE_PLATFORM];
           for (const suffix of [...required, process.env.PACKAGE_FEED]) {
             if (!names.some(name => name.endsWith(suffix))) throw new Error(`Missing package ${suffix}`);
           }
@@ -181,9 +181,6 @@ jobs:
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
             apps/desktop/release/*.exe
-            apps/desktop/release/*.AppImage
-            apps/desktop/release/*.deb
-            apps/desktop/release/*.rpm
             apps/desktop/release/*.blockmap
             apps/desktop/release/local*.yml
             apps/desktop/release/SHA256SUMS
@@ -197,7 +194,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-22.04, arch: x64 }
-          - { os: ubuntu-22.04-arm, arch: arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:

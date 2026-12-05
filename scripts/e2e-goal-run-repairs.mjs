@@ -101,8 +101,10 @@ await withScenario("goal-repairs", async ({ host, workspace, dataDir }) => {
   assert.equal(continued.mode, "goal");
   assert.equal(continued.modeTurn.runId, original);
   assert.equal(continued.modeTurn.origin, "host");
-  const decision = await host.call("permissions.evaluate", { sessionId, toolName: "Bash", args: { command: "echo goal-continuation" } });
-  assert.equal(decision.decision, "allow-once", "second turn retains Auto after input reset");
+  const decision = await host.call("permissions.evaluate", { sessionId, toolName: "Write", args: { path: "goal-continuation.txt", content: "fixture" } });
+  assert.equal(decision.decision, "allow-once", "second turn retains Auto for project writes after input reset");
+  const bash = await host.call("permissions.evaluate", { sessionId, toolName: "Bash", args: { command: "echo goal-continuation" } });
+  assert.equal(bash.decision, null, "Auto does not grant shell access");
   coordination.activeTurnUsages.set(sessionId, { inputTokens: 7, outputTokens: 1 });
   const replacement = await handlers.get(IPC.invoke.agentQueuePush)({ sessionId, content: "second objective", startGoal: true });
   assert.ok(replacement.id);

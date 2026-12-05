@@ -288,9 +288,30 @@ impl AppState {
             decision,
             crate::permissions::PermissionDecision::AllowSession
         ) {
-            if let Some(request) = pending.iter().find(|item| item.request.request_id == request_id)
+            if let Some(request) = pending
+                .iter()
+                .find(|item| item.request.request_id == request_id)
             {
                 if let Some(scope) = &request.request.external_access {
+                    let capped = crate::turn_permissions::for_call(
+                        self.db.conn(),
+                        &request.request.session_id,
+                        request.request.turn_id.as_deref(),
+                    )
+                    .map_err(|error| error.to_string())?
+                    .is_some();
+                    if capped {
+                        let result = self.permissions.resolve(
+                            request_id,
+                            crate::permissions::PermissionDecision::AllowOnce,
+                        );
+                        self.clear_pending_permission(request_id);
+                        return result;
+                    }
+                    // Commit authority only after the explicitly selected
+                    // request has accepted a decision.
+                    self.permissions.resolve(request_id, decision.clone())?;
+                    self.clear_pending_permission(request_id);
                     let grants = self
                         .session_grants
                         .entry(request.request.session_id.clone())
@@ -302,11 +323,21 @@ impl AppState {
                     // Called under the AppState mutex: install the grant before
                     // waking every waiter for exactly this session and host.
                     for other in &pending {
-                        if other.request.session_id == request.request.session_id
+                        if other.request.request_id != request_id
+                            && other.request.session_id == request.request.session_id
                             && other.request.external_access.as_ref() == Some(scope)
+                            && matches!(
+                                crate::turn_permissions::for_call(
+                                    self.db.conn(),
+                                    &other.request.session_id,
+                                    other.request.turn_id.as_deref(),
+                                ),
+                                Ok(None)
+                            )
                         {
-                            self.permissions
-                                .resolve(&other.request.request_id, decision.clone())?;
+                            let _ = self
+                                .permissions
+                                .resolve(&other.request.request_id, decision.clone());
                             self.clear_pending_permission(&other.request.request_id);
                         }
                     }

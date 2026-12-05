@@ -182,6 +182,19 @@ export class Host {
     );
   }
 
+  async approveToolCall({ sessionId, turnId, toolCallId, toolName }) {
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      const [note] = this.matchingNotifications("permissions.request", ({ params }) =>
+        params.sessionId === sessionId && params.turnId === turnId &&
+        params.toolCallId === toolCallId && params.toolName === toolName,
+      );
+      if (note) return this.call("permissions.resolve", { requestId: note.params.requestId, decision: "allow-once" });
+      await delay(25);
+    }
+    throw new Error(`Expected a permission request for ${toolName} ${toolCallId}`);
+  }
+
   async stop() {
     const child = this.child;
     if (!child) return;

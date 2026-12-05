@@ -15,7 +15,7 @@ type UseComposerInputHistoryOptions = {
   referenceSessionId: string;
   draft: Pick<
     ComposerDraftController,
-    "readLiveDraft" | "fileReferencesRef" | "applyEditorDraft" | "draftRevision"
+    "readLiveDraft" | "fileReferencesRef" | "applyEditorDraft" | "draftRevision" | "quotes" | "setQuotes"
   >;
 };
 
@@ -84,8 +84,8 @@ export function useComposerInputHistory({
     });
     entriesRef.current = result.entries;
     indexRef.current = result.index;
-    if (result.applied && result.index !== null) {
-      draft.setQuotes(result.entries[result.index]?.quotes ?? []);
+    if (result.applied) {
+      draft.setQuotes(result.index === null ? [] : result.entries[result.index]?.quotes ?? []);
       appliedRevisionRef.current = draft.draftRevision(draftKey);
     }
     return result.consumed;

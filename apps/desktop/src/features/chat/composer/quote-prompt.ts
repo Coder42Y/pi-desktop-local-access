@@ -5,6 +5,6 @@ export function quotePrompt(request: string, quotes?: readonly string[]): string
     .split("\n").map((line) => line ? `> ${line}` : ">").join("\n"));
   // Keep inline attachment markers in the request ahead of identical quoted text.
   // Escape the initial slash so a quoted draft remains a regular prompt.
-  const literalRequest = request.startsWith("/") ? `\\${request}` : request;
+  const literalRequest = request.replace(/^(\s*)\//, "$1\\/");
   return [literalRequest, ...blocks].filter(Boolean).join("\n\n");
 }

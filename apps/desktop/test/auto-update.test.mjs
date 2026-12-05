@@ -306,8 +306,8 @@ test("packaging publishes an electron-updater feed for GitHub Releases", async (
   const linuxTargets = pkg.build.linux.target.map((entry) => entry.target);
   assert.deepEqual(
     linuxTargets,
-    ["AppImage", "deb", "rpm"],
-    "Linux release targets",
+    ["AppImage"],
+    "fork Linux release target",
   );
   // Scoped package name is not a valid deb/rpm package or file name.
   assert.equal(pkg.build.deb.packageName, "pi-desktop");
@@ -326,7 +326,7 @@ test("packaging publishes an electron-updater feed for GitHub Releases", async (
   // GitHub asset URLs mangle spaces; keep Windows artifact names space-free.
   assert.equal(pkg.build.nsis.artifactName, "PI-Desktop-Setup-${version}.${ext}");
   const winTargets = pkg.build.win.target.map((entry) => entry.target);
-  assert.deepEqual(winTargets, ["nsis", "zip", "portable"], "Windows release targets");
+  assert.deepEqual(winTargets, ["nsis"], "fork Windows release target");
   assert.equal(pkg.build.portable.artifactName, "PI-Desktop-Portable-${version}.${ext}", "portable artifact name");
   assert.equal(
     pkg.build.win.artifactName,

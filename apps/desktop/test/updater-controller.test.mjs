@@ -19,6 +19,7 @@ class FakeUpdater extends EventEmitter {
   nextVersion = "0.16.1";
   downloadStarts = [];
   cancellations = [];
+  setFeedURL(feed) { this.feed = feed; }
 
   async checkForUpdates() {
     this.emit("checking-for-update");

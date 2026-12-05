@@ -79,7 +79,10 @@ try {
   });
   const first = await beginTurn(host, owner.id); activeTurns.set(owner.id, first);
   runtime = new DesktopAgentRuntime({ host, sessionId: owner.id, turnId: first, mode: "agent", projectPath: workspace, commandShell, provider: providerConfig, backgroundJobContinuationEnabled: true, thinkingLevel: "off", subagents: [], onEvent: envelope => { coordinator.observe(envelope); if (envelope.event.type === "error") errors.push(envelope.event); } });
-  await runtime.prompt("Run the test in the background and arrange to continue after it completes.", "initial-user", first);
+  await Promise.all([
+    runtime.prompt("Run the test in the background and arrange to continue after it completes.", "initial-user", first),
+    host.approveToolCall({ sessionId: owner.id, turnId: first, toolCallId: "launch-test", toolName: "Bash" }),
+  ]);
   if (fixtureFailure) throw fixtureFailure;
   assert.equal((await host.call("backgroundJobs.wait", { sessionId: owner.id, id: job.id })).state, "running");
   await endTurn(host, first); activeTurns.delete(owner.id); settled = true;
@@ -107,7 +110,10 @@ try {
     expectedCommandShellId: commandShell.id, expectedCommandShellDialect: commandShell.dialect,
     args: { command, runInBackground: true, notifyOnExit: true },
   });
-  const launched = await execute("cancel-on-disable", "node waiting.cjs");
+  const [launched] = await Promise.all([
+    execute("cancel-on-disable", "node waiting.cjs"),
+    host.approveToolCall({ sessionId: owner.id, turnId: source, toolCallId: "cancel-on-disable", toolName: "Bash" }),
+  ]);
   assert.equal(launched.ok, true);
   const pendingJob = launched.content.job;
   await host.call("settings.set", { backgroundJobContinuationEnabled: false });

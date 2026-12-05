@@ -57,6 +57,9 @@ pub enum Risk {
 pub struct PermissionRequest {
     pub request_id: String,
     pub session_id: String,
+    /// The runtime turn of this tool call, not the session's current turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<String>,
     pub tool_call_id: String,
     pub tool_name: String,
     pub risk: Risk,
@@ -70,6 +73,7 @@ pub struct PermissionRequest {
 
 pub struct PermissionRequestParams<'a> {
     pub session_id: &'a str,
+    pub turn_id: Option<&'a str>,
     pub tool_call_id: &'a str,
     pub tool_name: &'a str,
     pub args_preview: serde_json::Value,
@@ -281,6 +285,7 @@ impl PermissionManager {
     ) {
         self.create_request_with_risk_and_shell(PermissionRequestParams {
             session_id,
+            turn_id: None,
             tool_call_id,
             tool_name,
             args_preview,
@@ -300,6 +305,7 @@ impl PermissionManager {
     ) {
         let PermissionRequestParams {
             session_id,
+            turn_id,
             tool_call_id,
             tool_name,
             args_preview,
@@ -312,6 +318,7 @@ impl PermissionManager {
         let request = PermissionRequest {
             request_id: request_id.clone(),
             session_id: session_id.to_string(),
+            turn_id: turn_id.map(str::to_owned),
             tool_call_id: tool_call_id.to_string(),
             tool_name: tool_name.to_string(),
             risk: Self::tool_risk_with_declared(tool_name, declared_risk),
@@ -663,7 +670,10 @@ mod tests {
     fn stale_tool_grant_cannot_authorize_external_writes_or_bash() {
         let pm = PermissionManager::default();
         let mut grants = HashMap::new();
-        grants.insert("s".to_string(), vec!["Write".to_string(), "Bash".to_string()]);
+        grants.insert(
+            "s".to_string(),
+            vec!["Write".to_string(), "Bash".to_string()],
+        );
         for (tool, external) in [("Write", true), ("Bash", false)] {
             let decision = pm.evaluate_auto_with_permission_mode_and_risk_and_path(
                 PermissionEvaluationParams {
@@ -684,8 +694,8 @@ mod tests {
             "s".to_string(),
             vec![external_access::ExternalAccess::filesystem_write(None).grant_key()],
         );
-        let allowed = pm.evaluate_auto_with_permission_mode_and_risk_and_path(
-            PermissionEvaluationParams {
+        let allowed =
+            pm.evaluate_auto_with_permission_mode_and_risk_and_path(PermissionEvaluationParams {
                 session_id: "s",
                 tool_name: "Bash",
                 mode: "agent",
@@ -695,11 +705,10 @@ mod tests {
                 requires_external_path_permission: false,
                 external_host_key: None,
                 plan_safe_actions: None,
-            },
-        );
+            });
         assert_eq!(allowed, Some(PermissionDecision::AllowSession));
-        let other_host = pm.evaluate_auto_with_permission_mode_and_risk_and_path(
-            PermissionEvaluationParams {
+        let other_host =
+            pm.evaluate_auto_with_permission_mode_and_risk_and_path(PermissionEvaluationParams {
                 session_id: "s",
                 tool_name: "Write",
                 mode: "agent",
@@ -709,8 +718,7 @@ mod tests {
                 requires_external_path_permission: true,
                 external_host_key: Some("ssh-other"),
                 plan_safe_actions: None,
-            },
-        );
+            });
         assert_eq!(other_host, None);
     }
 
