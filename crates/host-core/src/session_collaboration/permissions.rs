@@ -40,27 +40,8 @@ pub(super) fn check_target(db: &Database, session_id: &str, ceiling: &str) -> Re
     Ok(())
 }
 
-/// Bind to a durable turn of this session, including an ended turn whose
-/// delegates are still executing. Fall back to the running turn if absent.
-pub fn active_delivery(
-    db: &Database,
-    session: &str,
-    turn: Option<&str>,
-) -> Result<Option<super::Message>> {
-    use rusqlite::OptionalExtension;
-    Ok(db
-        .conn()
-        .prepare_cached(&format!(
-            "{} WHERE target_session_id=?1 AND turn_id=COALESCE(
-         (SELECT id FROM turns WHERE session_id=?1 AND id=?2),
-         (SELECT id FROM turns WHERE session_id=?1 AND status='running'))
-         ORDER BY created_at DESC,rowid DESC LIMIT 1",
-            super::repository::SELECT
-        ))?
-        .query_row(rusqlite::params![session, turn], super::repository::row)
-        .optional()?)
-}
-
+/// Enforce both the currently running delivery and the durable originating
+/// turn of a delegate. Supplying an unrelated turn never removes a ceiling.
 pub fn external_allowed(
     db: &Database,
     session: &str,
@@ -68,9 +49,18 @@ pub fn external_allowed(
     host: Option<&str>,
 ) -> Result<bool> {
     use crate::permissions::external_access::ExternalAccess;
-    Ok(active_delivery(db, session, turn)?.is_none_or(|message| {
-        message.external_write_ceiling == Some(ExternalAccess::filesystem_write(host))
-    }))
+    let mut statement = db.conn().prepare_cached(&format!(
+        "{} WHERE target_session_id=?1 AND turn_id IN (
+         SELECT id FROM turns WHERE session_id=?1 AND (status='running' OR id=?2))",
+        super::repository::SELECT,
+    ))?;
+    let expected = Some(ExternalAccess::filesystem_write(host));
+    for row in statement.query_map(rusqlite::params![session, turn], super::repository::row)? {
+        if row?.external_write_ceiling != expected {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub(super) fn capture_external_scope(

@@ -4522,7 +4522,7 @@ async fn handle_request(
                     let allowed = !filesystem_scope || crate::session_collaboration::permissions::external_allowed(
                         &st.db, &p.session_id, p.turn_id.as_deref(), external_host,
                     ).map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
-                    if !allowed || (capped && reads && external_path_permission) {
+                    if !allowed || (capped && reads && (external_path_permission || remote_workspace.is_some())) {
                         return Err(rpc_err(1003, "The turn does not permit this external filesystem operation", "TOOL_DENIED"));
                     }
                     let no_grants = std::collections::HashMap::new();
@@ -4755,13 +4755,16 @@ async fn handle_request(
                     if !allowed && (p.tool_name == "Bash" || (external_path_permission && !reads && p.write_scope.is_none())) {
                         return Err(rpc_err(1003, "The collaboration turn does not permit external filesystem writes", "TOOL_DENIED"));
                     }
-                    reads || (allowed
-                            && (external_path_permission
-                                || crate::permissions::external_access::has_grant(
-                                    &st.session_grants,
-                                    &p.session_id,
-                                    external_host,
-                                )))
+                    let capped = turn_permissions::for_call(st.db.conn(), &p.session_id, p.turn_id.as_deref())
+                        .map_err(|error| rpc_err(1000, error.to_string(), "INTERNAL"))?
+                        .is_some();
+                    // A verified scoped write has a separate, bounded runner.
+                    // It never gets the unscoped file authority flag.
+                    p.write_scope.is_none() && (reads || (allowed
+                        && (external_path_permission
+                            || (!capped && crate::permissions::external_access::has_grant(
+                                &st.session_grants, &p.session_id, external_host,
+                            )))))
                 };
 
                 // Admission follows permission so approval waits do not occupy
@@ -5338,7 +5341,9 @@ async fn handle_request(
                 )
                 .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
             let no_grants = std::collections::HashMap::new();
-            let decision = if !allowed || (capped && reads && external_path_permission) {
+            let decision = if !allowed
+                || (capped && reads && (external_path_permission || remote.is_some()))
+            {
                 Some(PermissionDecision::Deny)
             } else {
                 st.permissions

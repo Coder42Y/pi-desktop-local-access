@@ -43,8 +43,10 @@ runtime, the approval broker and RACP. Desktop maps a remote scope to the
 connected Host instead of trusting a remote display identity.
 
 A collaboration delivery stores the sender's external-write ceiling. A
-receiver grant cannot widen that delivery, including for local Bash. A
-completion report carries no external-write authority. Ceiling-bound turns
+receiver grant cannot widen that delivery. Bash is not a bounded workspace
+operation, so a delivery without a matching ceiling cannot run Bash at all,
+even when the command starts inside the project. Completion reports carry
+no external-write authority. Ceiling-bound turns
 cannot reuse desktop filesystem grants or read external paths. Any approval
 of a scoped external operation in these turns is one-time; it does not
 create a reusable grant.
