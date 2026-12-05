@@ -232,12 +232,40 @@ async fn a_phone_turn_cannot_reuse_a_desktop_filesystem_grant() {
     let phone = fixture.begin(Some("ask")).await;
     assert!(assess(phone.clone(), "Bash", json!({})).await.unwrap()["decision"].is_null());
     let outside = fixture.root.parent().unwrap().join("outside.txt");
+    fs::write(&outside, "outside fixture").unwrap();
+    fs::write(fixture.root.join("inside.txt"), "inside fixture").unwrap();
     assert_eq!(
-        assess(phone, "Read", json!({ "path": outside }))
+        assess(phone.clone(), "Read", json!({ "path": outside }))
             .await
             .unwrap()["decision"],
         "deny"
     );
+    for turn_id in [&phone, &desktop] {
+        let denied = fixture
+            .rpc(
+                "tools.execute",
+                json!({
+                    "sessionId": fixture.session_id, "turnId": turn_id,
+                    "toolCallId": format!("outside-{turn_id}"), "toolName": "Read", "mode": "agent",
+                    "args": { "path": outside },
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(denied.data.unwrap()["errorCode"], "TOOL_DENIED");
+    }
+    let result = fixture
+        .rpc(
+            "tools.execute",
+            json!({
+                "sessionId": fixture.session_id, "turnId": phone,
+                "toolCallId": "inside", "toolName": "Read", "mode": "agent",
+                "args": { "path": "inside.txt" },
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result["ok"], true);
 }
 
 #[tokio::test]

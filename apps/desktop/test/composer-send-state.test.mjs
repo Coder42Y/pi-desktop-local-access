@@ -275,7 +275,7 @@ test("send clears the composer before the round trip and restores a rejected dra
   assert.ok(restore.length > 0, "restoreDraftForKey not found");
   // Text typed after the failed send wins; a session the user left keeps the
   // draft in its cache slot for the next switch back.
-  assert.match(restore, /if \(valueRef\.current\.trim\(\)\) return;/);
+  assert.match(restore, /if \(valueRef\.current\.trim\(\) \|\| readComposerQuotes\(key\)\.length \|\|\s*fileReferencesRef\.current\.some\(reference => reference\.sessionId === owner\)\) return;/);
   assert.match(restore, /if \(currentKey !== key\) \{[\s\S]*?writeComposerDraft\(key, snapshot\);/);
   assert.match(restore, /setValue\(restored\.text\);/);
   assert.match(restore, /setCursor\(restored\.text\.length\);/);
@@ -298,7 +298,7 @@ test("mode slash prefixes send the trailing prompt and retain failed drafts", ()
   );
   assert.match(
     submit,
-    /const submittedDraftRevision = draft\.draftRevision\(submittedDraftKey\);\s*const submittedDraft = draft\.draftSnapshot\(rawText\);[\s\S]*?draft\.clearDraftForKey\(submittedDraftKey, submittedDraftRevision, submittedDraft\);\s*const accepted = await submitWithLatestDraftRestore\(\s*submittedDraftKey,\s*\(\) => steering\s*\?\s*steerPrompt\(inlineContent, submittedDraft\)\s*:\s*sendPrompt\(\s*inlineContent,\s*submittedDraft,\s*activeSessionId \?\? undefined,\s*captureAcceptedSession,\s*\),\s*\(\) => draft\.restoreDraftForKey\(submittedDraftKey, submittedDraft\),\s*\);\s*if \(accepted\) remember\(\);/,
+    /const submittedDraft = draft\.draftSnapshot\(rawText\);[\s\S]*?const submittedDraftRevision = draft\.draftRevision\(submittedDraftKey\);[\s\S]*?draft\.clearDraftForKey\(submittedDraftKey, submittedDraftRevision, submittedDraft\);\s*const accepted = await submitWithLatestDraftRestore\(\s*submittedDraftKey,\s*\(\) => steering\s*\?\s*steerPrompt\(quotedContent, submittedDraft\)\s*:\s*sendPrompt\(\s*quotedContent,\s*submittedDraft,\s*activeSessionId \?\? undefined,\s*captureAcceptedSession,\s*\),\s*\(\) => draft\.restoreDraftForKey\(submittedDraftKey, submittedDraft\),\s*\);\s*if \(accepted\) remember\(\);/,
   );
   assert.match(store, /draft\?: ComposerDraftSnapshot/);
   const sendPrompt = queueSlice.slice(

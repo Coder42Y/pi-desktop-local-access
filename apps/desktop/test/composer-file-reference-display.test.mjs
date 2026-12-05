@@ -89,7 +89,7 @@ test("composer renders atomic inline chips and serializes paths on send", () => 
   );
   assert.match(
     composer,
-    /sendPrompt\(\s*inlineContent,\s*submittedDraft,\s*activeSessionId \?\? undefined,\s*captureAcceptedSession,\s*\)/,
+    /const quotedContent = quotePrompt\(inlineContent, submittedDraft\.quotes\);[\s\S]*?sendPrompt\(\s*quotedContent,\s*submittedDraft,\s*activeSessionId \?\? undefined,\s*captureAcceptedSession,\s*\)/,
   );
   assert.match(composer, /serializeInlineComposerFileReferences\(/);
   assert.match(composer, /current\.filter\(/);

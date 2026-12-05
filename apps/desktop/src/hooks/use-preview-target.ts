@@ -441,6 +441,7 @@ export function useRevealChatFileRef() {
           return;
         }
         try {
+          await api.fsReveal(resolved.absolutePath, sessionId);
         } catch {
           showToast(t("chat.fileRevealFailed"), { variant: "error" });
         }

@@ -65,33 +65,27 @@ pub fn record(conn: &Connection, turn_id: &str, ceiling: &str) -> Result<()> {
     Ok(())
 }
 
-/// Ceiling governing one tool call. A call that names a turn of this session
-/// answers to that turn, so delegated work keeps its originating turn's
-/// policy after the turn ends. A call that names no known turn answers to the
-/// session's running turn.
+/// Apply both the running turn's ceiling and the named turn's ceiling.
+/// A finished turn can narrow delegated work but never override a live cap.
 pub fn for_call(
     conn: &Connection,
     session_id: &str,
     turn_id: Option<&str>,
 ) -> Result<Option<String>> {
-    if let Some(turn_id) = turn_id.map(str::trim).filter(|id| !id.is_empty()) {
-        let named: Option<Option<String>> = conn
-            .prepare_cached(
-                "SELECT permission_ceiling FROM turns WHERE id = ?1 AND session_id = ?2",
-            )?
-            .query_row(params![turn_id, session_id], |row| row.get(0))
-            .optional()?;
-        if let Some(ceiling) = named {
-            return Ok(ceiling);
-        }
+    let mut statement = conn.prepare_cached(
+        "SELECT permission_ceiling FROM turns
+         WHERE session_id = ?1 AND (status = 'running' OR id = ?2)
+           AND permission_ceiling IS NOT NULL",
+    )?;
+    let caps = statement.query_map(params![session_id, turn_id.map(str::trim)], |row| {
+        row.get::<_, String>(0)
+    })?;
+    let mut ceiling = None;
+    for cap in caps {
+        let cap = cap?;
+        ceiling = Some(clamp(cap, ceiling.as_deref()));
     }
-    Ok(conn
-        .prepare_cached(
-            "SELECT permission_ceiling FROM turns WHERE session_id = ?1 AND status = 'running'",
-        )?
-        .query_row(params![session_id], |row| row.get::<_, Option<String>>(0))
-        .optional()?
-        .flatten())
+    Ok(ceiling)
 }
 
 /// The session's own mode: its override unless `inherit`, then the global
@@ -200,6 +194,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Database::open(&dir.path().join("pi.sqlite")).unwrap();
         let session_id = session(&db, "auto");
+        let past_desktop = sessions::begin_turn(&db, &session_id, None, None).unwrap();
+        sessions::end_turn(&db, &past_desktop, "completed", None, None, false).unwrap();
         let phone_turn = sessions::begin_turn(&db, &session_id, None, None).unwrap();
         record(db.conn(), &phone_turn, "ask").unwrap();
 
@@ -211,6 +207,7 @@ mod tests {
         // A call without a turn, or with a foreign one, answers to the running turn.
         assert_eq!(mode(None, None), "ask");
         assert_eq!(mode(Some("unknown-turn"), None), "ask");
+        assert_eq!(mode(Some(&past_desktop), None), "ask");
         // A subagent's own scope cannot lift the turn above its ceiling.
         assert_eq!(mode(Some(&phone_turn), Some("auto")), "ask");
         // Neither can a later session setting change.

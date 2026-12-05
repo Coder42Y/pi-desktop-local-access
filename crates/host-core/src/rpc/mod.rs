@@ -4758,9 +4758,12 @@ async fn handle_request(
                     let capped = turn_permissions::for_call(st.db.conn(), &p.session_id, p.turn_id.as_deref())
                         .map_err(|error| rpc_err(1000, error.to_string(), "INTERNAL"))?
                         .is_some();
+                    if capped && reads && (external_path_permission || remote_workspace.is_some()) {
+                        return Err(rpc_err(1003, "The turn does not permit this external filesystem operation", "TOOL_DENIED"));
+                    }
                     // A verified scoped write has a separate, bounded runner.
-                    // It never gets the unscoped file authority flag.
-                    p.write_scope.is_none() && (reads || (allowed
+                    // Capped read tools never get unscoped file authority.
+                    p.write_scope.is_none() && ((!capped && reads) || (!reads && allowed
                         && (external_path_permission
                             || (!capped && crate::permissions::external_access::has_grant(
                                 &st.session_grants, &p.session_id, external_host,
